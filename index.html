@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tic Tac Toe</title>
+    <style>
+      :root{--bg:#d035cb;--panel:#2b734b;--accent:#06b6d4;--muted:#94a3b8;--x:#ef4444;--o:#60a5fa}
+      *{box-sizing:border-box}
+      html,body{height:100%;margin:0}
+      body{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#021a03 0%,#0f1724 100%);color:#e6eef6}
+      .container{width:min(720px,94vw);padding:20px}
+      header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+      h1{font-size:1.25rem;margin:0}
+      .controls{display:flex;gap:10px;align-items:center}
+      .btn{background:var(--panel);border:1px solid rgba(255,255,255,0.04);color:var(--muted);padding:8px 12px;border-radius:8px;cursor:pointer}
+      .btn.primary{background:linear-gradient(90deg,var(--accent),#7dd3fc);color:#04203a;font-weight:700}
+      .status{margin-top:8px;color:var(--muted)}
+      .board-wrap{display:flex;gap:20px;align-items:flex-start}
+      .board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:12px;border-radius:12px}
+      .cell{width:92px;height:92px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0.02));border-radius:8px;font-size:40px;cursor:pointer;user-select:none;color:var(--muted);transition:transform .08s ease,box-shadow .08s}
+      .cell:hover{transform:translateY(-3px);box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+      .cell.disabled{cursor:default;opacity:0.85}
+      .cell.x{color:var(--x)}
+      .cell.o{color:var(--o)}
+      .cell.win{box-shadow:0 0 0 4px rgba(99,102,241,0.08) inset}
+      .side{min-width:200px}
+      .score{background:rgba(255,255,255,0.02);padding:12px;border-radius:8px;color:var(--muted)}
+      .score div{display:flex;justify-content:space-between;margin-bottom:6px}
+      footer{margin-top:18px;color:var(--muted);font-size:0.9rem}
+      @media (max-width:640px){.board-wrap{flex-direction:column}.cell{width:72px;height:72px;font-size:32px}}
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Tic Tac Toe</h1>
+        <div class="controls">
+          <label style="display:flex;align-items:center;gap:8px;color:var(--muted)">
+            <input id="vsComputer" type="checkbox"> <span style="font-size:0.9rem">Play vs computer (easy)</span>
+          </label>
+          <button id="restart" class="btn">New Game</button>
+        </div>
+      </header>
+
+      <div class="board-wrap">
+        <div id="board" class="board" role="grid" aria-label="tic tac toe">
+          <!-- 9 cells inserted by JS -->
+        </div>
+
+        <aside class="side">
+          <div class="score">
+            <div><strong>Turn</strong><span id="turn">—</span></div>
+            <div><strong>X</strong><span id="scoreX">0</span></div>
+            <div><strong>O</strong><span id="scoreO">0</span></div>
+            <div><strong>Draws</strong><span id="scoreD">0</span></div>
+          </div>
+          <p class="status" id="status">Click a cell to start.</p>
+        </aside>
+      </div>
+
+      <footer>
+        Tip: Toggle "Play vs computer" to play against a simple CPU that picks random empty cells.
+      </footer>
+    </div>
+
+    <script>
+      (function(){
+        const boardEl = document.getElementById('board');
+        const restartBtn = document.getElementById('restart');
+        const statusEl = document.getElementById('status');
+        const turnEl = document.getElementById('turn');
+        const scoreX = document.getElementById('scoreX');
+        const scoreO = document.getElementById('scoreO');
+        const scoreD = document.getElementById('scoreD');
+        const vsComputer = document.getElementById('vsComputer');
+
+        let board = Array(9).fill(null);
+        let current = 'X';
+        let running = true;
+        let scores = {X:0,O:0,D:0};
+
+        const winLines = [
+          [0,1,2],[3,4,5],[6,7,8],
+          [0,3,6],[1,4,7],[2,5,8],
+          [0,4,8],[2,4,6]
+        ];
+
+        function renderBoard(){
+          boardEl.innerHTML = '';
+          board.forEach((cell, idx)=>{
+            const el = document.createElement('button');
+            el.className = 'cell' + (cell? ' '+cell.toLowerCase() : '');
+            el.setAttribute('data-index', idx);
+            el.setAttribute('aria-label', cell? cell : 'empty');
+            el.disabled = !running || !!cell;
+            if(!running) el.classList.add('disabled');
+            el.addEventListener('click', onCellClick);
+            el.textContent = cell || '';
+            boardEl.appendChild(el);
+          });
+          updateUI();
+        }
+
+        function onCellClick(e){
+          const idx = Number(e.currentTarget.dataset.index);
+          if(!running || board[idx]) return;
+          makeMove(idx, current);
+        }
+
+        function makeMove(idx, player){
+          board[idx] = player;
+          const result = checkGame();
+          if(result.winner){
+            running = false;
+            highlightWin(result.line);
+            scores[result.winner]++;
+            updateScores();
+            statusEl.textContent = result.winner + ' wins!';
+            turnEl.textContent = '—';
+          } else if(result.draw){
+            running = false;
+            scores.D++;
+            updateScores();
+            statusEl.textContent = 'Draw.';
+            turnEl.textContent = '—';
+          } else {
+            current = current === 'X' ? 'O' : 'X';
+            statusEl.textContent = 'Turn: ' + current;
+            turnEl.textContent = current;
+            if(vsComputer.checked && current === 'O'){
+              // simple CPU move (random) after small delay
+              setTimeout(()=>{
+                const empty = board.map((v,i)=>v?null:i).filter(v=>v!==null);
+                if(empty.length===0) return;
+                const choice = empty[Math.floor(Math.random()*empty.length)];
+                makeMove(choice,'O');
+                renderBoard();
+              }, 320);
+            }
+          }
+          renderBoard();
+        }
+
+        function checkGame(){
+          for(const line of winLines){
+            const [a,b,c] = line;
+            if(board[a] && board[a] === board[b] && board[a] === board[c]){
+              return {winner: board[a], line};
+            }
+          }
+          if(board.every(Boolean)) return {draw:true};
+          return {};
+        }
+
+        function highlightWin(line){
+          // add win class to the three cells
+          line.forEach(i=>{
+            const cellBtn = boardEl.querySelector('[data-index="'+i+'"]');
+            if(cellBtn) cellBtn.classList.add('win');
+          });
+        }
+
+        function updateScores(){
+          scoreX.textContent = scores.X;
+          scoreO.textContent = scores.O;
+          scoreD.textContent = scores.D;
+        }
+
+        function updateUI(){
+          turnEl.textContent = running ? current : '—';
+          if(running) statusEl.textContent = 'Turn: ' + current;
+        }
+
+        restartBtn.addEventListener('click', ()=>{
+          board = Array(9).fill(null);
+          current = 'X';
+          running = true;
+          renderBoard();
+        });
+
+        // start
+        renderBoard();
+        updateScores();
+        statusEl.textContent = 'Click a cell to start.';
+        turnEl.textContent = current;
+      })();
+    </script>
+  </body>
+</html>
